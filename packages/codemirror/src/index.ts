@@ -1,4 +1,4 @@
-import { Annotation, StateEffect, StateField, type AnnotationType, type Extension, type Range, type Text } from '@codemirror/state';
+import { Annotation, EditorState, StateEffect, StateField, Transaction, type AnnotationType, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 
 export interface LocalTextChange {
@@ -298,7 +298,16 @@ export function zorvCollab(
     }
   });
 
-  const extensions: Extension[] = [remoteCursorsField, updateListener];
+  // Exclude remote sync transactions from the local undo/redo history so
+  // Ctrl+Z / Cmd+Z only reverts local client edits.
+  const remoteHistoryFilter = EditorState.transactionFilter.of((tr) => {
+    if (tr.annotation(remoteSyncAnnotation) === true) {
+      return [tr, { annotations: Transaction.addToHistory.of(false) }];
+    }
+    return tr;
+  });
+
+  const extensions: Extension[] = [remoteCursorsField, remoteHistoryFilter, updateListener];
 
   if (awareness?.subscribe) {
     const subscribe = awareness.subscribe;
