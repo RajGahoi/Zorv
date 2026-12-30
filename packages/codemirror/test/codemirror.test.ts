@@ -159,6 +159,8 @@ test('remoteSyncAnnotation transactions are excluded from local undo history', (
   assert.notEqual(localTr.annotation(Transaction.addToHistory), false);
   state = localTr.state;
   assert.equal(state.doc.toString(), 'hello world!');
+});
+
 test('selection updates wait for a quiet period and keep the latest direction', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const sent: number[][] = [];

@@ -1,6 +1,5 @@
 import { Annotation, EditorState, StateEffect, StateField, Transaction, type AnnotationType, type Extension, type Range, type Text } from '@codemirror/state';
 import { selectionPublisher } from './selection.js';
-import { Annotation, StateEffect, StateField, type AnnotationType, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 
 export interface LocalTextChange {
