@@ -1,3 +1,4 @@
+import { selectionPublisher } from '../dist/selection.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, Transaction } from '@codemirror/state';
@@ -158,4 +159,28 @@ test('remoteSyncAnnotation transactions are excluded from local undo history', (
   assert.notEqual(localTr.annotation(Transaction.addToHistory), false);
   state = localTr.state;
   assert.equal(state.doc.toString(), 'hello world!');
+test('selection updates wait for a quiet period and keep the latest direction', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent: number[][] = [];
+  const publisher = selectionPublisher((a, h) => sent.push([a, h]), 50);
+  publisher.send(1, 3);
+  t.mock.timers.tick(40);
+  publisher.send(5, 2);
+  t.mock.timers.tick(49);
+  assert.deepEqual(sent, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(sent, [[5, 2]]);
+});
+
+test('destroying one editor cancels only its own pending selection', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent: number[] = [];
+  const publish = (_anchor: number, head: number) => sent.push(head);
+  const a = selectionPublisher(publish, 10);
+  const b = selectionPublisher(publish, 10);
+  a.send(1, 1);
+  b.send(2, 2);
+  a.destroy();
+  t.mock.timers.tick(10);
+  assert.deepEqual(sent, [2]);
 });
