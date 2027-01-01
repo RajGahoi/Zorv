@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { EditorState, Transaction } from '@codemirror/state';
 import {
   computeMinimalDiff,
+  relativeCursorSubscription,
+  resolveRemoteCursors,
   remoteCursorsField,
   remoteSyncAnnotation,
   setRemoteCursorsEffect,
@@ -185,4 +187,48 @@ test('destroying one editor cancels only its own pending selection', (t) => {
   a.destroy();
   t.mock.timers.tick(10);
   assert.deepEqual(sent, [2]);
+});
+
+test('relative selections resolve against the latest snapshot without changing editor text', () => {
+  const positions = new Map([['a', 2], ['b', 4]]);
+  const resolve = (id: string) => positions.get(id) ?? null;
+  const peer = { peerId: 'p', name: 'Alex', color: '#336699', head: 'a', anchor: 'b' };
+  const peers = resolveRemoteCursors([peer], resolve);
+  assert.deepEqual(peers, [{ ...peer, cursor: 2, head: 2, anchor: 4 }]);
+  const state = EditorState.create({ doc: '😀ab', extensions: remoteCursorsField });
+  const tr = state.update({ effects: setRemoteCursorsEffect.of(peers) });
+  assert.equal(tr.docChanged, false);
+  assert.equal(tr.state.field(remoteCursorsField).size, 2);
+  positions.delete('b');
+  positions.set('a', 0);
+  assert.deepEqual(resolveRemoteCursors([peer], resolve), [{ ...peer, cursor: 0, head: 0, anchor: 0 }]);
+  positions.delete('a');
+  assert.deepEqual(resolveRemoteCursors([peer], resolve), []);
+});
+
+test('relative awareness updates clear missing peers and preserve subscription cleanup', () => {
+  let send: ((peers: { peerId: string; color: string; head: string }[]) => void) | undefined;
+  const subscribe = relativeCursorSubscription<string>((listener) => {
+    send = listener;
+    return () => { send = undefined; };
+  }, (id) => id === 'known' ? 2 : null);
+  let state = EditorState.create({ doc: '😀a', extensions: remoteCursorsField });
+  const stop = subscribe((peers) => {
+    const tr = state.update({ effects: setRemoteCursorsEffect.of(peers) });
+    assert.equal(tr.docChanged, false);
+    assert.equal(tr.selection, undefined);
+    state = tr.state;
+  });
+  const peer = { peerId: 'p', color: '#123', head: 'known' };
+  send!([peer]);
+  assert.equal(state.field(remoteCursorsField).size, 1);
+  send!([{ ...peer, head: 'missing' }]);
+  assert.equal(state.field(remoteCursorsField).size, 0);
+  stop();
+  assert.equal(send, undefined);
+});
+
+test('invalid resolved offsets never create a cursor at the start of the document', () => {
+  const peers = [NaN, Infinity, -1, 1.5].map(head => ({ peerId: 'p', color: '#fff', head }));
+  assert.deepEqual(resolveRemoteCursors(peers, value => value), []);
 });
