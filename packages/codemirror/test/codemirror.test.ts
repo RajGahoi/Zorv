@@ -2,6 +2,7 @@ import { selectionPublisher } from '../dist/selection.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, Transaction } from '@codemirror/state';
+import type { EditorView, WidgetType } from '@codemirror/view';
 import {
   computeMinimalDiff,
   relativeCursorSubscription,
@@ -231,4 +232,44 @@ test('relative awareness updates clear missing peers and preserve subscription c
 test('invalid resolved offsets never create a cursor at the start of the document', () => {
   const peers = [NaN, Infinity, -1, 1.5].map(head => ({ peerId: 'p', color: '#fff', head }));
   assert.deepEqual(resolveRemoteCursors(peers, value => value), []);
+});
+
+test('remote cursor badge truncates peer names by code point without splitting surrogate pairs', () => {
+  const originalDocument = globalThis.document;
+  const createNode = () => {
+    const classes = new Set<string>();
+    return {
+      className: '',
+      textContent: '',
+      children: [] as unknown[],
+      style: { setProperty: () => {} },
+      classList: { add: (name: string) => { classes.add(name); } },
+      appendChild(child: unknown) { this.children.push(child); return child; },
+    };
+  };
+  globalThis.document = { createElement: () => createNode() } as unknown as Document;
+  try {
+    const renderLabel = (name: string | undefined, peerId = 'peer-fallback-id') => {
+      const state = EditorState.create({
+        doc: 'hello',
+        extensions: remoteCursorsField,
+      }).update({
+        effects: setRemoteCursorsEffect.of([{ peerId, name, cursor: 1, color: '#336699' }]),
+      }).state;
+      let widget: WidgetType | undefined;
+      state.field(remoteCursorsField).between(0, 5, (_from, _to, value) => {
+        widget = (value.spec as { widget?: WidgetType }).widget;
+      });
+      assert.ok(widget);
+      const dom = widget.toDOM({} as EditorView) as unknown as { children: Array<{ textContent: string }> };
+      return dom.children[0].textContent;
+    };
+
+    const emojiAtBoundary = `${'a'.repeat(31)}😀`;
+    assert.equal(renderLabel(emojiAtBoundary), emojiAtBoundary);
+    assert.equal(renderLabel(`  ${emojiAtBoundary}ignored  `), emojiAtBoundary);
+    assert.equal(renderLabel('   ', 'peer-123456789'), 'peer-123');
+  } finally {
+    globalThis.document = originalDocument;
+  }
 });

@@ -109,8 +109,9 @@ class RemoteCursorWidget extends WidgetType {
       label.classList.add('cm-remote-cursor-label-below');
     }
 
-    label.textContent = typeof this.peer.name === 'string' && this.peer.name.trim()
-      ? this.peer.name.trim().slice(0, 32)
+    const trimmedName = typeof this.peer.name === 'string' ? this.peer.name.trim() : '';
+    label.textContent = trimmedName
+      ? Array.from(trimmedName).slice(0, 32).join('')
       : this.peer.peerId.slice(0, 8);
     wrapper.appendChild(label);
 
